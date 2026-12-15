@@ -1,0 +1,43 @@
+name: Build ioRTCW-PS3 PKG (KBM Fix)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+jobs:
+  build-ps3-pkg:
+    runs-on: ubuntu-latest
+    container:
+      image: hldtux/ps3dev-sdl2:latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify PS3DEV & PSL1GHT toolchain
+        run: |
+          export PS3DEV="${PS3DEV:-/usr/local/ps3dev}"
+          export PSL1GHT="${PSL1GHT:-$PS3DEV}"
+          export PATH="$PS3DEV/bin:$PS3DEV/ppu/bin:$PS3DEV/spu/bin:$PATH"
+          which ppu-gcc
+          which python3
+          ls -la "$PSL1GHT/ppu_rules"
+
+      - name: Build ioRTCW-PS3 PKG
+        run: |
+          export PS3DEV="${PS3DEV:-/usr/local/ps3dev}"
+          export PSL1GHT="${PSL1GHT:-$PS3DEV}"
+          export PATH="$PS3DEV/bin:$PS3DEV/ppu/bin:$PS3DEV/spu/bin:$PATH"
+          make -j$(nproc)
+          make verify
+          ls -lh iortcw-ps3-*.pkg
+
+      - name: Upload PS3 PKG Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ioRTCW-PS3-KBM-Fixed-PKG
+          path: iortcw-ps3-*.pkg
+          if-no-files-found: error
