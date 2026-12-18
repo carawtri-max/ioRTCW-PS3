@@ -2,22 +2,27 @@ name: Build ioRTCW-PS3 PKG (GCC 7.2 + KBM v2)
 on: [push, workflow_dispatch]
 jobs:
   build-ps3-pkg:
-    runs-on: ubuntu-latest
-    container:
-      image: ps3dev/ps3dev:submodules
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
-      - name: Patch PSL1GHT headers & Build ioRTCW-PS3 PKG
+      - name: Install GCC 7.2 PS3DEV & Build PKG
         run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE" || true
-          export PS3DEV=/usr/local/ps3dev
-          export PSL1GHT=$PS3DEV
+          sudo apt-get update
+          sudo apt-get install -y curl make git python2.7 libelf1
+          if ! command -v python >/dev/null 2>&1; then
+            sudo ln -sf /usr/bin/python2.7 /usr/bin/python
+          fi
+          curl -fSL http://archive.ubuntu.com/ubuntu/pool/main/o/openssl/libssl1.1_1.1.1f-1ubuntu2_amd64.deb -o /tmp/libssl.deb
+          sudo dpkg -i /tmp/libssl.deb
+          curl -fSL https://github.com/bucanero/ps3toolchain/releases/download/ubuntu-latest-fad3b5fb/ps3dev-ubuntu-latest-2020-08-31.tar.gz | sudo tar xz -C /
+          if [ -d /usr/local/ps3dev/ppu ]; then
+            export PS3DEV=/usr/local/ps3dev
+          else
+            export PS3DEV=/ps3dev
+          fi
+          export PSL1GHT="$PS3DEV"
           export PATH="$PS3DEV/bin:$PS3DEV/ppu/bin:$PS3DEV/spu/bin:$PATH"
           ppu-gcc --version
-          git clone --depth 1 https://github.com/ps3dev/PSL1GHT.git /tmp/PSL1GHT
-          cp /tmp/PSL1GHT/ppu/include/sys/mutex.h /usr/local/ps3dev/ppu/include/sys/mutex.h
-          cp /tmp/PSL1GHT/ppu/include/sys/cond.h /usr/local/ps3dev/ppu/include/sys/cond.h
-          cd "$GITHUB_WORKSPACE"
           make clean
           make -j$(nproc)
           make verify
