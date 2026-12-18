@@ -7,13 +7,18 @@ jobs:
       image: ps3dev/ps3dev:submodules
     steps:
       - uses: actions/checkout@v4
-      - name: Build ioRTCW-PS3 PKG
+      - name: Update PSL1GHT & Build ioRTCW-PS3 PKG
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE" || true
           export PS3DEV=/usr/local/ps3dev
           export PSL1GHT=$PS3DEV
           export PATH="$PS3DEV/bin:$PS3DEV/ppu/bin:$PS3DEV/spu/bin:$PATH"
           ppu-gcc --version
+          git clone --depth 1 https://github.com/ps3dev/PSL1GHT.git /tmp/PSL1GHT
+          make -C /tmp/PSL1GHT install-ctrl
+          make -C /tmp/PSL1GHT -j$(nproc)
+          make -C /tmp/PSL1GHT install
+          cd "$GITHUB_WORKSPACE"
           make clean
           make -j$(nproc)
           make verify
