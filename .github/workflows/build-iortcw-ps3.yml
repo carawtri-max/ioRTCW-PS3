@@ -22,6 +22,7 @@ jobs:
           fi
           export PSL1GHT="$PS3DEV"
           export PATH="$PS3DEV/bin:$PS3DEV/ppu/bin:$PS3DEV/spu/bin:$PATH"
+          sudo curl -fSL https://raw.githubusercontent.com/ps3dev/PSL1GHT/master/ppu/include/sysutil/sysutil.h -o "$PS3DEV/ppu/include/sysutil/sysutil.h"
           ppu-gcc --version
           make clean
           make -j$(nproc)
