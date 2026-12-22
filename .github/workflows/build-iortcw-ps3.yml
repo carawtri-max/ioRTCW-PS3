@@ -29,11 +29,12 @@ jobs:
           make clean
           make -j$(nproc)
           make verify
-          if [ -f pkg/USRDIR/EBOOT.BIN ]; then
-            cp pkg/USRDIR/EBOOT.BIN EBOOT.BIN
-          else
-            cp iortcw-ps3.self EBOOT.BIN
+          EBOOT_PATH=$(find . -maxdepth 5 -name 'EBOOT.BIN' | head -n 1)
+          if [ -z "$EBOOT_PATH" ]; then
+            EBOOT_PATH=$(find . -maxdepth 5 -name 'iortcw-ps3.self' | head -n 1)
           fi
+          echo "Found EBOOT: $EBOOT_PATH"
+          cp "$EBOOT_PATH" EBOOT.BIN
           ls -lh EBOOT.BIN iortcw-ps3-*.pkg
       - uses: actions/upload-artifact@v4
         with:
