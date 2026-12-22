@@ -1,5 +1,7 @@
 name: Build ioRTCW-PS3 PKG (GCC 7.2 + KBM v2)
 on: [push, workflow_dispatch]
+permissions:
+  contents: write
 jobs:
   build-ps3-pkg:
     runs-on: ubuntu-22.04
@@ -27,10 +29,26 @@ jobs:
           make clean
           make -j$(nproc)
           make verify
-          ls -lh iortcw-ps3-*.pkg
+          if [ -f pkg/USRDIR/EBOOT.BIN ]; then
+            cp pkg/USRDIR/EBOOT.BIN EBOOT.BIN
+          else
+            cp iortcw-ps3.self EBOOT.BIN
+          fi
+          ls -lh EBOOT.BIN iortcw-ps3-*.pkg
       - uses: actions/upload-artifact@v4
         with:
           name: ioRTCW-PS3-KBM-v2-GCC72-PKG
-          path: iortcw-ps3-*.pkg
+          path: |
+            EBOOT.BIN
+            iortcw-ps3-*.pkg
           retention-days: 30
           if-no-files-found: error
+      - name: Publish rolling Release (latest) for ftprtcw
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Latest ioRTCW-PS3 Build (KBM v2)
+          make_latest: true
+          files: |
+            EBOOT.BIN
+            iortcw-ps3-*.pkg
