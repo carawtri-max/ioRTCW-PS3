@@ -1,5 +1,7 @@
 /* ps3_snd.c -- PSL1GHT libaudio backend (SNDDMA_*) for the engine's mixer.
- * From IoQuake3-PS3 (Mayo1970). The S_* dispatch is iortcw's own snd_main.c. */
+ * From IoQuake3-PS3 (Mayo1970). The S_* dispatch is iortcw's own snd_main.c.
+ * Upgraded: auto-mutes with smooth 5.3ms fade-out/fade-in when main thread
+ * stalls during map/save loading so stale ring-buffer audio never buzzes. */
 /* Compiled with -maltivec (per-file Makefile rule) for VMX audio conversion. */
 
 #include <stdio.h>
@@ -25,15 +27,17 @@
  * the HDD in the middle of the game (25 ms stalls). The audio thread converts
  * 22050 -> 48000 Hz (linear) for the hardware port.
  * Ring buffer: 2048 sample pairs, ~93 ms at 22050 Hz. */
-#define PS3_AUDIO_RATE       48000  /* hardware port */
-#define PS3_MIX_RATE         22050  /* engine mixer (dma.speed) */
-#define PS3_AUDIO_CHANNELS   2
-#define PS3_AUDIO_BITS       16
-#define PS3_MIX_SAMPLES      2048   /* ring, in sample pairs at the mix rate */
-#define PS3_AUDIO_BLOCK_SIZE 256    /* PS3 hardware block size (48 kHz frames) */
+#define PS3_AUDIO_RATE         48000  /* hardware port */
+#define PS3_MIX_RATE           22050  /* engine mixer (dma.speed) */
+#define PS3_AUDIO_CHANNELS     2
+#define PS3_AUDIO_BITS         16
+#define PS3_MIX_SAMPLES        2048   /* ring, in sample pairs at the mix rate */
+#define PS3_AUDIO_BLOCK_SIZE   256    /* PS3 hardware block size (48 kHz frames) */
 /* 22050 / 48000 = 441 / 960 exactly: mix frame = out frame * 441 / 960 */
-#define PS3_RATE_NUM         441
-#define PS3_RATE_DEN         960
+#define PS3_RATE_NUM           441
+#define PS3_RATE_DEN           960
+/* Auto-mute if the main thread hasn't updated the mixer for >133 ms (map/save load) */
+#define PS3_AUDIO_STALE_FRAMES 6400ULL
 
 static audioPortConfig  ps3_audio_config;
 static u32              ps3_audio_port = 0;
@@ -45,6 +49,7 @@ static sys_ppu_thread_t  ps3_audio_thread;
 static volatile int      ps3_audio_quit = 0;
 static byte ps3_audio_buffer[PS3_MIX_SAMPLES * PS3_AUDIO_CHANNELS * (PS3_AUDIO_BITS / 8)] __attribute__((aligned(16)));
 static volatile u64 ps3_audio_frames_out = 0;   /* 48 kHz frames handed to the port */
+static volatile u64 ps3_audio_last_submit = 0;  /* last frames_out seen by main thread */
 
 static void ps3_audio_thread_func(void *arg)
 {
@@ -54,6 +59,7 @@ static void ps3_audio_thread_func(void *arg)
     int block_samples = PS3_AUDIO_BLOCK_SIZE * PS3_AUDIO_CHANNELS;
     int diag_count = 0;
     int timeout_count = 0;
+    int muted = 0;
 
     volatile u64 *readIndexPtr = (volatile u64 *)((u64)ps3_audio_config.readIndex);
     f32 *dataStart = (f32 *)((u64)ps3_audio_config.audioDataStart);
@@ -62,7 +68,7 @@ static void ps3_audio_thread_func(void *arg)
     {
         char buf[192];
         snprintf(buf, sizeof(buf),
-                 "PS3_AUDIO: thread started readIndexPtr=%p dataStart=%p numBlocks=%u",
+                 "PS3_AUDIO: thread started readIndexPtr=%p dataStart=%p numBlocks=%u (load-mute enabled)",
                  (void *)readIndexPtr, (void *)dataStart, (unsigned)numBlocks);
         ps3_log(buf);
     }
@@ -97,25 +103,43 @@ static void ps3_audio_thread_func(void *arg)
         f32 *dst = dataStart + writeBlock * PS3_AUDIO_CHANNELS * PS3_AUDIO_BLOCK_SIZE;
 
         /* 22050 -> 48000 Hz, linear interpolation, into an aligned staging
-         * buffer then memcpy (audioDataStart's alignment isn't guaranteed) */
+         * buffer then memcpy (audioDataStart's alignment isn't guaranteed).
+         * If the main thread is stalled loading a level/save, smoothly fade
+         * to silence instead of looping the 93 ms ring buffer. */
         {
-            static f32 staging[PS3_AUDIO_BLOCK_SIZE * PS3_AUDIO_CHANNELS] __attribute__((aligned(16)));
-            const f32 scale = 1.0f / 32768.0f;
             u64 out = ps3_audio_frames_out;
-            int j;
+            u64 last = ps3_audio_last_submit;
+            int is_stale = (out > last && (out - last) > PS3_AUDIO_STALE_FRAMES) ? 1 : 0;
 
-            for (j = 0; j < PS3_AUDIO_BLOCK_SIZE; j++) {
-                u64 num = (out + j) * PS3_RATE_NUM;
-                u64 i0 = num / PS3_RATE_DEN;
-                f32 frac = (f32)(num - i0 * PS3_RATE_DEN) * (1.0f / PS3_RATE_DEN);
-                const s16 *a = src + (i0 % PS3_MIX_SAMPLES) * PS3_AUDIO_CHANNELS;
-                const s16 *b = src + ((i0 + 1) % PS3_MIX_SAMPLES) * PS3_AUDIO_CHANNELS;
+            if (is_stale && muted) {
+                memset(dst, 0, (size_t)block_samples * sizeof(f32));
+                ps3_audio_frames_out = out + PS3_AUDIO_BLOCK_SIZE;
+            } else {
+                static f32 staging[PS3_AUDIO_BLOCK_SIZE * PS3_AUDIO_CHANNELS] __attribute__((aligned(16)));
+                const f32 scale = 1.0f / 32768.0f;
+                int j;
 
-                staging[j * 2]     = ((f32)a[0] + ((f32)b[0] - (f32)a[0]) * frac) * scale;
-                staging[j * 2 + 1] = ((f32)a[1] + ((f32)b[1] - (f32)a[1]) * frac) * scale;
+                for (j = 0; j < PS3_AUDIO_BLOCK_SIZE; j++) {
+                    u64 num = (out + j) * PS3_RATE_NUM;
+                    u64 i0 = num / PS3_RATE_DEN;
+                    f32 frac = (f32)(num - i0 * PS3_RATE_DEN) * (1.0f / PS3_RATE_DEN);
+                    const s16 *a = src + (i0 % PS3_MIX_SAMPLES) * PS3_AUDIO_CHANNELS;
+                    const s16 *b = src + ((i0 + 1) % PS3_MIX_SAMPLES) * PS3_AUDIO_CHANNELS;
+                    f32 gain = scale;
+
+                    if (is_stale) {
+                        gain *= (f32)(PS3_AUDIO_BLOCK_SIZE - 1 - j) * (1.0f / (f32)PS3_AUDIO_BLOCK_SIZE);
+                    } else if (muted) {
+                        gain *= (f32)j * (1.0f / (f32)PS3_AUDIO_BLOCK_SIZE);
+                    }
+
+                    staging[j * 2]     = ((f32)a[0] + ((f32)b[0] - (f32)a[0]) * frac) * gain;
+                    staging[j * 2 + 1] = ((f32)a[1] + ((f32)b[1] - (f32)a[1]) * frac) * gain;
+                }
+                memcpy(dst, staging, (size_t)block_samples * sizeof(f32));
+                ps3_audio_frames_out = out + PS3_AUDIO_BLOCK_SIZE;
+                muted = is_stale;
             }
-            memcpy(dst, staging, (size_t)block_samples * sizeof(f32));
-            ps3_audio_frames_out = out + PS3_AUDIO_BLOCK_SIZE;
         }
 
         if (diag_count < 5) {
@@ -229,6 +253,7 @@ qboolean SNDDMA_Init(void)
 
     memset(ps3_audio_buffer, 0, sizeof(ps3_audio_buffer));
     ps3_audio_frames_out = 0;
+    ps3_audio_last_submit = 0;
 
     ps3_audio_quit = 0;
     ps3_audio_running = 1;
@@ -265,8 +290,10 @@ qboolean SNDDMA_Init(void)
 int SNDDMA_GetDMAPos(void)
 {
     if (!ps3_audio_running) return 0;
+    u64 out = ps3_audio_frames_out;
+    ps3_audio_last_submit = out;
     /* read position in the mix ring (interleaved samples) */
-    u64 mixed = ps3_audio_frames_out * PS3_RATE_NUM / PS3_RATE_DEN;
+    u64 mixed = out * PS3_RATE_NUM / PS3_RATE_DEN;
     return (int)((mixed % PS3_MIX_SAMPLES) * PS3_AUDIO_CHANNELS);
 }
 
@@ -290,7 +317,11 @@ void SNDDMA_Shutdown(void)
 }
 
 void SNDDMA_BeginPainting(void) {}
-void SNDDMA_Submit(void) {}
+void SNDDMA_Submit(void)
+{
+    if (ps3_audio_running)
+        ps3_audio_last_submit = ps3_audio_frames_out;
+}
 
 void SNDDMA_StartCapture(void) {}
 int  SNDDMA_AvailableCaptureSamples(void) { return 0; }

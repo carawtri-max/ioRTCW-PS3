@@ -935,47 +935,90 @@ void IN_Init(void *windowData)
     PS3_SetDefaultBind(K_JOY14, "+leanleft");
     PS3_SetDefaultBind(K_JOY15, "+leanright");
 
-    /* Arrow keys movement (direct bind so old wolfconfig.cfg turn-left/right is overridden) */
+    /* Full PC Controls (Arrow keys + WASD + complete RTCW PC layout) */
     if (s_kbm.default_binds) {
         Key_SetBinding(K_UPARROW,    "+forward");
         Key_SetBinding(K_DOWNARROW,  "+back");
         Key_SetBinding(K_LEFTARROW,  "+moveleft");
         Key_SetBinding(K_RIGHTARROW, "+moveright");
 
-        PS3_SetDefaultBind('w',          "+forward");
-        PS3_SetDefaultBind('s',          "+back");
-        PS3_SetDefaultBind('a',          "+moveleft");
-        PS3_SetDefaultBind('d',          "+moveright");
-        PS3_SetDefaultBind(K_SPACE,      "+moveup");
-        PS3_SetDefaultBind(K_CTRL,       "+movedown");
-        PS3_SetDefaultBind('c',          "+movedown");
-        PS3_SetDefaultBind(K_SHIFT,      "+sprint");
-        PS3_SetDefaultBind('r',          "+reload");
-        PS3_SetDefaultBind('f',          "+activate");
-        PS3_SetDefaultBind('q',          "+leanleft");
-        PS3_SetDefaultBind('e',          "+leanright");
-        PS3_SetDefaultBind('b',          "+zoom");
-        PS3_SetDefaultBind('n',          "notebook");
-        PS3_SetDefaultBind(K_TAB,        "notebook");
-        PS3_SetDefaultBind('x',          "+useitem");
-        PS3_SetDefaultBind('`',          "toggleconsole");
-        PS3_SetDefaultBind(K_MOUSE1,     "+attack");
-        PS3_SetDefaultBind(K_MOUSE2,     "weapalt");
-        PS3_SetDefaultBind(K_MOUSE3,     "+kick");
-        PS3_SetDefaultBind(K_MWHEELUP,   "weapprev");
-        PS3_SetDefaultBind(K_MWHEELDOWN, "weapnext");
-        PS3_SetDefaultBind('1',          "weaponbank 1");
-        PS3_SetDefaultBind('2',          "weaponbank 2");
-        PS3_SetDefaultBind('3',          "weaponbank 3");
-        PS3_SetDefaultBind('4',          "weaponbank 4");
-        PS3_SetDefaultBind('5',          "weaponbank 5");
-        PS3_SetDefaultBind('6',          "weaponbank 6");
-        PS3_SetDefaultBind('7',          "weaponbank 7");
-        PS3_SetDefaultBind('8',          "weaponbank 8");
-        PS3_SetDefaultBind('9',          "weaponbank 9");
-        PS3_SetDefaultBind('0',          "weaponbank 10");
-        PS3_SetDefaultBind(K_F5,         "savegame quicksave");
-        PS3_SetDefaultBind(K_F9,         "loadgame quicksave");
+        Key_SetBinding('w',          "+forward");
+        Key_SetBinding('s',          "+back");
+        Key_SetBinding('a',          "+moveleft");
+        Key_SetBinding('d',          "+moveright");
+        Key_SetBinding(K_SPACE,      "+moveup");
+        Key_SetBinding(K_CTRL,       "+movedown");
+        Key_SetBinding('c',          "+movedown");
+        Key_SetBinding(K_SHIFT,      "+sprint");
+        Key_SetBinding(K_CAPSLOCK,   "+speed");
+        Key_SetBinding('r',          "+reload");
+        Key_SetBinding('f',          "+activate");
+        Key_SetBinding(K_ENTER,      "+activate");
+        Key_SetBinding('g',          "+kick");
+        Key_SetBinding('q',          "+leanleft");
+        Key_SetBinding('e',          "+leanright");
+        Key_SetBinding('b',          "+zoom");
+        Key_SetBinding('z',          "+zoom");
+        Key_SetBinding('n',          "notebook");
+        Key_SetBinding(K_TAB,        "notebook");
+        Key_SetBinding('x',          "+useitem");
+        Key_SetBinding('[',          "weapprev");
+        Key_SetBinding(']',          "weapnext");
+        Key_SetBinding('`',          "toggleconsole");
+        Key_SetBinding(K_ESCAPE,     "togglemenu");
+        Key_SetBinding(K_MOUSE1,     "+attack");
+        Key_SetBinding(K_MOUSE2,     "weapalt");
+        Key_SetBinding(K_MOUSE3,     "+kick");
+        Key_SetBinding(K_MOUSE4,     "+reload");
+        Key_SetBinding(K_MOUSE5,     "+activate");
+        Key_SetBinding(K_MWHEELUP,   "weapprev");
+        Key_SetBinding(K_MWHEELDOWN, "weapnext");
+        Key_SetBinding('1',          "weaponbank 1");
+        Key_SetBinding('2',          "weaponbank 2");
+        Key_SetBinding('3',          "weaponbank 3");
+        Key_SetBinding('4',          "weaponbank 4");
+        Key_SetBinding('5',          "weaponbank 5");
+        Key_SetBinding('6',          "weaponbank 6");
+        Key_SetBinding('7',          "weaponbank 7");
+        Key_SetBinding('8',          "weaponbank 8");
+        Key_SetBinding('9',          "weaponbank 9");
+        Key_SetBinding('0',          "weaponbank 10");
+        Key_SetBinding(K_F5,         "savegame quicksave");
+        Key_SetBinding(K_F9,         "loadgame quicksave");
+    }
+
+    /* Full PC Graphics, Shaders & Mouse Preset (applied once, still user-editable) */
+    if (Cvar_VariableIntegerValue("ps3_pc_preset") < 1) {
+        Cvar_Set("r_picmip", "0");
+        Cvar_Set("r_picmip2", "0");
+        Cvar_Set("r_textureMode", "GL_LINEAR_MIPMAP_LINEAR");
+        Cvar_Set("r_detailtextures", "1");
+        Cvar_Set("r_dynamiclight", "1");
+        Cvar_Set("r_flares", "1");
+        Cvar_Set("r_fastsky", "0");
+        Cvar_Set("r_lodbias", "0");
+        Cvar_Set("r_subdivisions", "4");
+        Cvar_Set("r_lodCurveError", "250");
+        Cvar_Set("r_ps3_vprog", "1");
+        Cvar_Set("r_smp", "1");
+        Cvar_Set("cg_shadows", "1");
+        Cvar_Set("cg_marks", "1");
+        Cvar_Set("cg_marktime", "20000");
+        Cvar_Set("cg_brassTime", "2500");
+        Cvar_Set("cg_wolfparticles", "1");
+        Cvar_Set("cg_coronas", "1");
+        Cvar_Set("cg_coronafardist", "1536");
+        Cvar_Set("cg_gibs", "1");
+        Cvar_Set("cg_bloodTime", "120");
+        Cvar_Set("cg_fov", "90");
+        Cvar_Set("cg_drawCrosshair", "4");
+        Cvar_Set("cg_autoReload", "1");
+        Cvar_Set("cl_run", "1");
+        Cvar_Set("m_pitch", "0.022");
+        Cvar_Set("m_yaw", "0.022");
+        Cvar_Get("ps3_pc_preset", "0", CVAR_ARCHIVE);
+        Cvar_Set("ps3_pc_preset", "1");
+        ps3_log("IN_Init: Full PC graphics/shaders/controls preset applied");
     }
 
     Cvar_Set("cl_freelook", "1");
@@ -993,7 +1036,7 @@ void IN_Init(void *windowData)
         Cvar_Set("sensitivity", "5");
 
     PS3_OSK_Init();
-    ps3_log("IN_Init: default DS3 + PC KBM v2.1 (Arrows+WASD) binds set");
+    ps3_log("IN_Init: Full PC Controls + Shaders v2.2 (Arrows+WASD) ready");
 }
 
 void IN_Frame(void) {}
