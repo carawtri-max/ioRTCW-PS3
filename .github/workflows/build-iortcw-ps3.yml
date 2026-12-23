@@ -10,7 +10,7 @@ jobs:
       - name: Install GCC 7.2 + Modern PSL1GHT & Build PKG
         run: |
           sudo apt-get update
-          sudo apt-get install -y curl make git python2.7 libelf1
+          sudo apt-get install -y curl make git python2.7 libelf1 libelf-dev zlib1g-dev libssl-dev
           if ! command -v python >/dev/null 2>&1; then
             sudo ln -sf /usr/bin/python2.7 /usr/bin/python
           fi
