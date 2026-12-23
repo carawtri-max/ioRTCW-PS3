@@ -1,15 +1,15 @@
-/* ps3_input.c -- DS3 pad, upgraded USB keyboard & USB mouse for ioRTCW-PS3 (v2).
+/* ps3_input.c -- DS3 pad, upgraded USB keyboard & USB mouse for ioRTCW-PS3 (v2.1).
  *
- * Optimizations & Fixes:
- *  - Removed 2000ms ioKbRead emergency release that broke held WASD keys.
+ * Fixes & Upgrades:
+ *  - Removed 2000ms ioKbRead emergency release that stopped held movement keys.
  *  - Fixed Shift/Ctrl/Alt dropping on idle frames (nb_keycode == 0).
  *  - Per-frame HID packet drain (8 kb packets, up to 4 mouse data lists)
  *    for zero input lag on 500Hz/1000Hz gaming mice + rollover (0x01) guard.
- *  - Menu/console key auto-repeat for Backspace, Delete, and Arrow keys.
+ *  - Arrow Keys (UP/DOWN/LEFT/RIGHT) bound directly to movement (+forward,
+ *    +back, +moveleft, +moveright) alongside WASD.
  *  - Multi-port USB mouse hotplug (ports 0..3), 5-button + wheel, float
  *    sub-pixel sensitivity accumulator, raw mouse (m_filter 0).
- *  - DS3 stick-drift auto-mute while KBM is active (instant DS3 takeover
- *    on any button press or intentional stick push).
+ *  - DS3 stick-drift auto-mute while KBM is active.
  *  - Single static KBM state struct to minimize PPC64 TOC (.got) usage.
  *  - Live-reloadable /dev_hdd0/game/IORTCWPS3/USRDIR/kbm.ini (press F10).
  */
@@ -51,7 +51,6 @@ extern char *Key_GetBinding(int keynum);
 #define MK_RSHIFT  0x20u
 #define MK_RALT    0x40u
 
-/* Raw USB HID usage code (0x04-0x65) -> Q3 keynum (0 = unmapped). */
 static const int s_raw_to_q3[KB_MAX_RAW] = {
     [0x04]='a', [0x05]='b', [0x06]='c', [0x07]='d',
     [0x08]='e', [0x09]='f', [0x0A]='g', [0x0B]='h',
@@ -88,14 +87,12 @@ static const int s_raw_to_q3[KB_MAX_RAW] = {
 
 /* Single consolidated KBM struct (saves PPC64 TOC entries) */
 static struct {
-    /* Config */
     float    mouse_sens_x;
     float    mouse_sens_y;
     float    mouse_menu_sens;
     int      mouse_invert_y;
     int      default_binds;
     int      mute_pad_drift;
-    /* Keyboard state */
     KbInfo   kb_info;
     qboolean kb_connected;
     int      kb_port;
@@ -105,7 +102,6 @@ static struct {
     KbLed    kb_led;
     int      kb_repeat_key;
     int      kb_repeat_at;
-    /* Mouse state */
     mouseInfo mouse_info;
     qboolean  mouse_connected;
     int       mouse_port;
@@ -113,7 +109,6 @@ static struct {
     float     mouse_accum_x;
     float     mouse_accum_y;
     int       mouse_prev_in_menu;
-    /* Activity timestamp for DS3 drift guard */
     int       last_active_ms;
 } s_kbm;
 
@@ -299,8 +294,6 @@ static void KB_Frame(qboolean syncOnly, int now)
         s_kbm.kb_connected  = qtrue;
     }
 
-    /* Drain up to 8 queued HID packets per frame.
-     * nb_keycode == 0 means no state change occurred -> stop and preserve held keys. */
     for (pkt = 0; pkt < 8; pkt++) {
         qboolean rollover = qfalse;
 
@@ -362,7 +355,6 @@ static void KB_Frame(qboolean syncOnly, int now)
         memcpy(s_kbm.kb_prev, s_kbm.kb_cur, sizeof(s_kbm.kb_cur));
     }
 
-    /* Menu/console auto-repeat for held Backspace / Delete / Arrows */
     if (!syncOnly && in_text_or_menu && s_kbm.kb_repeat_key && now >= s_kbm.kb_repeat_at) {
         Com_QueueEvent(0, SE_KEY, s_kbm.kb_repeat_key, qtrue, 0, NULL);
         s_kbm.kb_repeat_at = now + KB_REPEAT_RATE_MS;
@@ -448,7 +440,6 @@ static void Mouse_Frame(qboolean syncOnly, int now)
         PS3_Logf("[ps3mouse] connected on port %d", found_port);
     }
 
-    /* Drain up to 4 mouse data lists per frame so 500Hz/1000Hz mice never lag */
     for (batch = 0; batch < 4; batch++) {
         if (ioMouseGetDataList(s_kbm.mouse_port, &list) != 0) break;
         if (list.count == 0) break;
@@ -669,7 +660,7 @@ void PS3_Input_Init(void)
     KB_Init();
     Mouse_Init();
 
-    ps3_log("[input] pad + optimized v2 USB keyboard & mouse initialized");
+    ps3_log("[input] pad + optimized v2.1 USB keyboard (Arrows+WASD) & mouse initialized");
 }
 
 void PS3_Input_Shutdown(void)
@@ -778,7 +769,6 @@ void PS3_Input_Frame(void)
         return;
     }
 
-    /* Any deliberate DS3 button press immediately wakes DS3 sticks */
     for (b = 0; b < PB_LS_UP; b++) {
         if (cur[b]) {
             s_kbm.last_active_ms = 0;
@@ -856,8 +846,6 @@ void PS3_Input_Frame(void)
         qboolean kbm_active = (s_kbm.mute_pad_drift && s_kbm.last_active_ms > 0 &&
                                (now - s_kbm.last_active_ms) < KBM_PAD_MUTE_MS) ? qtrue : qfalse;
 
-        /* Suppress tiny DS3 stick drift while playing with USB KBM;
-         * deliberate stick push (> PAD_WAKE_STICK_DELTA) wakes DS3 immediately. */
         if (kbm_active) {
             if (abs(lx) > PAD_WAKE_STICK_DELTA || abs(ly) > PAD_WAKE_STICK_DELTA ||
                 abs(rx) > PAD_WAKE_STICK_DELTA || abs(ry) > PAD_WAKE_STICK_DELTA) {
@@ -947,8 +935,13 @@ void IN_Init(void *windowData)
     PS3_SetDefaultBind(K_JOY14, "+leanleft");
     PS3_SetDefaultBind(K_JOY15, "+leanright");
 
-    /* Default PC FPS keyboard & mouse binds (only fills unbound keys) */
+    /* Arrow keys movement (direct bind so old wolfconfig.cfg turn-left/right is overridden) */
     if (s_kbm.default_binds) {
+        Key_SetBinding(K_UPARROW,    "+forward");
+        Key_SetBinding(K_DOWNARROW,  "+back");
+        Key_SetBinding(K_LEFTARROW,  "+moveleft");
+        Key_SetBinding(K_RIGHTARROW, "+moveright");
+
         PS3_SetDefaultBind('w',          "+forward");
         PS3_SetDefaultBind('s',          "+back");
         PS3_SetDefaultBind('a',          "+moveleft");
@@ -1000,7 +993,7 @@ void IN_Init(void *windowData)
         Cvar_Set("sensitivity", "5");
 
     PS3_OSK_Init();
-    ps3_log("IN_Init: default DS3 + PC KBM v2 binds set");
+    ps3_log("IN_Init: default DS3 + PC KBM v2.1 (Arrows+WASD) binds set");
 }
 
 void IN_Frame(void) {}

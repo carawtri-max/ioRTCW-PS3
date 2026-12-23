@@ -1,4 +1,4 @@
-name: Build ioRTCW-PS3 PKG (GCC 7.2 + KBM v2)
+name: Build ioRTCW-PS3 PKG (GCC 7.2 + Modern PSL1GHT + KBM v2.1)
 on: [push, workflow_dispatch]
 permissions:
   contents: write
@@ -7,7 +7,7 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
-      - name: Install GCC 7.2 PS3DEV & Build PKG
+      - name: Install GCC 7.2 + Modern PSL1GHT & Build PKG
         run: |
           sudo apt-get update
           sudo apt-get install -y curl make git python2.7 libelf1
@@ -24,8 +24,16 @@ jobs:
           fi
           export PSL1GHT="$PS3DEV"
           export PATH="$PS3DEV/bin:$PS3DEV/ppu/bin:$PS3DEV/spu/bin:$PATH"
-          sudo curl -fSL https://raw.githubusercontent.com/ps3dev/PSL1GHT/master/ppu/include/sysutil/sysutil.h -o "$PS3DEV/ppu/include/sysutil/sysutil.h"
           ppu-gcc --version
+
+          # Build & install latest ps3dev/PSL1GHT with GCC 7.2.0 (matches official 1.1.1 RSX/GCM libs)
+          git clone --depth 1 https://github.com/ps3dev/PSL1GHT.git /tmp/PSL1GHT
+          : > /tmp/PSL1GHT/ppu/crt/lv2-prx-crt.S
+          sudo -E env "PATH=$PATH" make -C /tmp/PSL1GHT install-ctrl
+          make -C /tmp/PSL1GHT -j$(nproc)
+          sudo -E env "PATH=$PATH" make -C /tmp/PSL1GHT install
+
+          cd "$GITHUB_WORKSPACE"
           make clean
           make -j$(nproc)
           make verify
@@ -38,7 +46,7 @@ jobs:
           ls -lh EBOOT.BIN iortcw-ps3-*.pkg
       - uses: actions/upload-artifact@v4
         with:
-          name: ioRTCW-PS3-KBM-v2-GCC72-PKG
+          name: ioRTCW-PS3-KBM-v2.1-PKG
           path: |
             EBOOT.BIN
             iortcw-ps3-*.pkg
@@ -48,7 +56,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Latest ioRTCW-PS3 Build (KBM v2)
+          name: Latest ioRTCW-PS3 Build (KBM v2.1 + Arrow Keys)
           make_latest: true
           files: |
             EBOOT.BIN
