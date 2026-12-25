@@ -1,4 +1,4 @@
-name: Build ioRTCW-PS3 PKG (Full PC Remaster v6 - RSX 4x AF + Hor+ 16:9)
+name: Build ioRTCW-PS3 PKG (Max PC Graphics v7 - 8x AF + LOD -0.25 + Hor+ 16:9)
 on: [push, workflow_dispatch]
 permissions:
   contents: write
@@ -7,7 +7,7 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
-      - name: Install GCC 7.2 + Stable PSL1GHT, Apply C-Level PC Upgrades & Build PKG
+      - name: Install GCC 7.2 + Stable PSL1GHT, Apply Max PC Graphics Patches & Build PKG
         run: |
           sudo apt-get update
           sudo apt-get install -y curl make git python2.7 python3 libelf1 libelf-dev zlib1g-dev libssl-dev
@@ -41,7 +41,7 @@ jobs:
 
           cd "$GITHUB_WORKSPACE"
 
-          # Apply surgical C-level PC Remaster upgrades (0 extra VRAM, 0 extra TOC)
+          # Apply verified C-level Max PC Graphics upgrades (0 extra VRAM, 0 extra TOC)
           python3 - << 'PYEOF'
           def patch_file(path, old, new):
               with open(path, "r") as f:
@@ -55,11 +55,16 @@ jobs:
                   f.write(s)
               print(f"[ok] patched: {path}")
 
-          # 1. RSX Hardware 4x Anisotropic Filtering on mipmapped TMU 0 world/gun textures
+          # 1. RSX Hardware 8x Anisotropic Filtering + verified -0.25 LOD bias (0x1fc0) on TMU 0 mipmapped textures
           patch_file(
               "code/gl/ps3gl_textures.c",
               "rsxTextureControl(ctx, i, GCM_TRUE, 0, maxlod, GCM_TEXTURE_MAX_ANISO_1);",
-              "rsxTextureControl(ctx, i, GCM_TRUE, 0, maxlod, (i == 0 && t->num_levels > 1) ? GCM_TEXTURE_MAX_ANISO_4 : GCM_TEXTURE_MAX_ANISO_1);"
+              "rsxTextureControl(ctx, i, GCM_TRUE, 0, maxlod, (i == 0 && t->num_levels > 1) ? GCM_TEXTURE_MAX_ANISO_8 : GCM_TEXTURE_MAX_ANISO_1);"
+          )
+          patch_file(
+              "code/gl/ps3gl_textures.c",
+              "rsxTextureFilter(ctx, i, 0, t->min_filter, t->mag_filter,",
+              "rsxTextureFilter(ctx, i, (i == 0 && t->num_levels > 1) ? 0x1fc0 : 0, t->min_filter, t->mag_filter,"
           )
 
           # 2. True 16:9 Hor+ PC Widescreen (106.26 deg FOV, square crosshair, edge-anchored HUD)
@@ -74,12 +79,7 @@ jobs:
               '{ &ui_fixedAspect, "cg_fixedAspect", "2", CVAR_ARCHIVE | CVAR_LATCH },'
           )
 
-          # 3. Unlock real PC lens flares & sun beams (stop ps3_main.c from forcing them off)
-          patch_file(
-              "code/sys/ps3_main.c",
-              '"+set r_flares 0 "',
-              '"+set r_flares 1 "'
-          )
+          # 3. Unlock real PC sun beams (keep r_flares 0 because ps3gl_ReadPixels is a no-op stub)
           patch_file(
               "code/sys/ps3_main.c",
               '"+set r_drawSun 0 "',
@@ -99,7 +99,7 @@ jobs:
           ls -lh EBOOT.BIN iortcw-ps3-*.pkg
       - uses: actions/upload-artifact@v4
         with:
-          name: ioRTCW-PS3-FullPC-v6-PKG
+          name: ioRTCW-PS3-MaxPC-v7-PKG
           path: |
             EBOOT.BIN
             iortcw-ps3-*.pkg
@@ -109,7 +109,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Latest ioRTCW-PS3 Build (Full PC Remaster v6 - 4x AF + Hor+ 16:9)
+          name: Latest ioRTCW-PS3 Build (Max PC Graphics v7 - 8x AF + LOD -0.25 + Planar Shadows)
           make_latest: true
           files: |
             EBOOT.BIN
