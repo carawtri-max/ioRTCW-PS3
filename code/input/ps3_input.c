@@ -110,6 +110,7 @@ static struct {
     float     mouse_accum_y;
     int       mouse_prev_in_menu;
     int       last_active_ms;
+    int       kb_diag_count;
 } s_kbm;
 
 /* -- KBM INI Config (reVC-PS3 style) -- */
@@ -304,6 +305,14 @@ static void KB_Frame(qboolean syncOnly, int now)
             break;
 
         s_kbm.last_active_ms = now;
+        if (s_kbm.kb_diag_count < 25) {
+            PS3_Logf("[ps3kb] pkt#%d nb=%d k0=0x%x k1=0x%x mk=0x%x",
+                     s_kbm.kb_diag_count, (int)data.nb_keycode,
+                     (unsigned)(data.nb_keycode > 0 ? data.keycode[0] : 0),
+                     (unsigned)(data.nb_keycode > 1 ? data.keycode[1] : 0),
+                     (unsigned)data.mkey._KbMkeyU.mkeys);
+            s_kbm.kb_diag_count++;
+        }
 
         for (i = 0; i < data.nb_keycode && i < MAX_KEYCODES; i++) {
             u16 raw = data.keycode[i] & ~((u16)(KB_RAWDAT | KB_KEYPAD));
@@ -987,8 +996,9 @@ void IN_Init(void *windowData)
         Key_SetBinding(K_F9,         "loadgame quicksave");
     }
 
-    /* Full PC Graphics, Shaders & Mouse Preset (applied once, still user-editable) */
-    if (Cvar_VariableIntegerValue("ps3_pc_preset") < 1) {
+    /* Full Screen (100%) + Full PC Graphics, Shaders & Mouse Preset v2 */
+    if (Cvar_VariableIntegerValue("ps3_pc_preset") < 2) {
+        Cvar_Set("vid_ps3_screenfit", "100");
         Cvar_Set("r_picmip", "0");
         Cvar_Set("r_picmip2", "0");
         Cvar_Set("r_textureMode", "GL_LINEAR_MIPMAP_LINEAR");
@@ -999,6 +1009,7 @@ void IN_Init(void *windowData)
         Cvar_Set("r_lodbias", "0");
         Cvar_Set("r_subdivisions", "4");
         Cvar_Set("r_lodCurveError", "250");
+        Cvar_Set("r_overBrightBits", "1");
         Cvar_Set("r_ps3_vprog", "1");
         Cvar_Set("r_smp", "1");
         Cvar_Set("cg_shadows", "1");
@@ -1017,8 +1028,8 @@ void IN_Init(void *windowData)
         Cvar_Set("m_pitch", "0.022");
         Cvar_Set("m_yaw", "0.022");
         Cvar_Get("ps3_pc_preset", "0", CVAR_ARCHIVE);
-        Cvar_Set("ps3_pc_preset", "1");
-        ps3_log("IN_Init: Full PC graphics/shaders/controls preset applied");
+        Cvar_Set("ps3_pc_preset", "2");
+        ps3_log("IN_Init: Full Screen (100%) + Full PC Shaders v2 preset applied");
     }
 
     Cvar_Set("cl_freelook", "1");
