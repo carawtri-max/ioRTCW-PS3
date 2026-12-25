@@ -994,48 +994,61 @@ void IN_Init(void *windowData)
         Key_SetBinding('0',          "weaponbank 10");
         Key_SetBinding(K_F5,         "savegame quicksave");
         Key_SetBinding(K_F9,         "loadgame quicksave");
+        Key_SetBinding(K_F11,        "toggle cg_drawFPS");
     }
 
-    /* Full PC Ultra Edition Preset v4 (100% Full Screen + PC Visuals/HUD/Feel, PS3-Safe) */
-    if (Cvar_VariableIntegerValue("ps3_pc_preset") < 4) {
-        /* Display & PC Lighting/Shaders (PS3 RAM-safe) */
-        Cvar_Set("vid_ps3_screenfit", "100");
+    /* Full PC Remaster Edition v6 (RSX 4x AF + True 16:9 Hor+ Widescreen + TV-Safe 94%) */
+    if (Cvar_VariableIntegerValue("ps3_pc_preset") < 6) {
+        /* True 16:9 Hor+ PC Widescreen (106.26 deg FOV, square crosshair, edge-anchored HUD) */
+        Cvar_Set("cg_fixedAspect", "2");
+        Cvar_Set("cg_fixedAspectFOV", "1");
+        Cvar_Set("vid_ps3_screenfit", "94");
+
+        /* PC Lighting & Shaders (PS3 RAM-safe, 4x RSX Aniso active in ps3gl_textures.c) */
         Cvar_Set("r_picmip", "1");
         Cvar_Set("r_picmip2", "1");
         Cvar_Set("r_textureMode", "GL_LINEAR_MIPMAP_LINEAR");
         Cvar_Set("r_detailtextures", "1");
         Cvar_Set("r_vertexLight", "0");
         Cvar_Set("r_dynamiclight", "1");
+        Cvar_Set("r_dlightBacks", "1");
         Cvar_Set("r_flares", "1");
+        Cvar_Set("r_drawSun", "1");
         Cvar_Set("r_fastsky", "0");
         Cvar_Set("r_lodbias", "0");
         Cvar_Set("r_subdivisions", "4");
         Cvar_Set("r_lodCurveError", "350");
         Cvar_Set("r_overBrightBits", "0");
-        Cvar_Set("r_gamma", "1.18");
-        Cvar_Set("r_intensity", "1.15");
+        Cvar_Set("r_gamma", "1.12");
+        Cvar_Set("r_intensity", "1.12");
         Cvar_Set("r_finish", "0");
         Cvar_Set("r_ps3_vprog", "1");
         Cvar_Set("r_smp", "1");
         Cvar_Set("com_maxfps", "60");
 
-        /* PC Effects, Widescreen FOV, Tight Crosshair & Pro Gameplay Feel */
+        /* PC Effects, Weather, Sleek HUD, Precision Square Crosshair & Pro Feel */
         Cvar_Set("cg_shadows", "1");
         Cvar_Set("cg_marks", "1");
         Cvar_Set("cg_marktime", "30000");
-        Cvar_Set("cg_brassTime", "4000");
+        Cvar_Set("cg_brassTime", "5000");
         Cvar_Set("cg_wolfparticles", "1");
+        Cvar_Set("cg_atmosphericEffects", "1");
+        Cvar_Set("cg_muzzleFlash", "1");
         Cvar_Set("cg_coronas", "1");
         Cvar_Set("cg_coronafardist", "2048");
         Cvar_Set("cg_gibs", "1");
         Cvar_Set("cg_showblood", "1");
         Cvar_Set("cg_bloodTime", "120");
-        Cvar_Set("cg_fov", "95");
+        Cvar_Set("cg_fov", "90");
         Cvar_Set("cg_drawGun", "1");
         Cvar_Set("cg_drawFPS", "1");
-        Cvar_Set("cg_drawCrosshair", "4");
-        Cvar_Set("cg_crosshairSize", "36");
-        Cvar_Set("cg_crosshairHealth", "1");
+        Cvar_Set("cg_hudAlpha", "0.85");
+        Cvar_Set("cg_cursorHints", "1");
+        Cvar_Set("cg_drawWeaponIconFlash", "1");
+        Cvar_Set("cg_drawCrosshair", "5");
+        Cvar_Set("cg_crosshairSize", "24");
+        Cvar_Set("cg_crosshairAlpha", "0.95");
+        Cvar_Set("cg_crosshairHealth", "0");
         Cvar_Set("cg_bobup", "0.002");
         Cvar_Set("cg_bobpitch", "0.001");
         Cvar_Set("cg_bobroll", "0.001");
@@ -1049,9 +1062,12 @@ void IN_Init(void *windowData)
         Cvar_Set("m_pitch", "0.022");
         Cvar_Set("m_yaw", "0.022");
 
+        /* Prevent ps3_main.c from clearing cg_drawFPS on first boot */
+        Cvar_Get("ps3_cfgver", "0", CVAR_ARCHIVE);
+        Cvar_Set("ps3_cfgver", "1");
         Cvar_Get("ps3_pc_preset", "0", CVAR_ARCHIVE);
-        Cvar_Set("ps3_pc_preset", "4");
-        ps3_log("IN_Init: Full PC Ultra Edition v4 preset applied");
+        Cvar_Set("ps3_pc_preset", "6");
+        ps3_log("IN_Init: Full PC Remaster v6 (4x AF + Hor+ 16:9) preset applied");
     }
 
     Cvar_Set("cl_freelook", "1");

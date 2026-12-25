@@ -1,4 +1,4 @@
-name: Build ioRTCW-PS3 PKG (GCC 7.2 + Pre-Overhaul PSL1GHT + Full PC)
+name: Build ioRTCW-PS3 PKG (Full PC Remaster v6 - RSX 4x AF + Hor+ 16:9)
 on: [push, workflow_dispatch]
 permissions:
   contents: write
@@ -7,10 +7,10 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
-      - name: Install GCC 7.2 + Stable PSL1GHT & Build PKG
+      - name: Install GCC 7.2 + Stable PSL1GHT, Apply C-Level PC Upgrades & Build PKG
         run: |
           sudo apt-get update
-          sudo apt-get install -y curl make git python2.7 libelf1 libelf-dev zlib1g-dev libssl-dev
+          sudo apt-get install -y curl make git python2.7 python3 libelf1 libelf-dev zlib1g-dev libssl-dev
           if ! command -v python >/dev/null 2>&1; then
             sudo ln -sf /usr/bin/python2.7 /usr/bin/python
           fi
@@ -27,7 +27,6 @@ jobs:
           ppu-gcc --version
 
           # Build & install stable pre-June-2026 ps3dev/PSL1GHT with GCC 7.2.0
-          # (June 2026 PSL1GHT overhaul broke ps3gl shader constant lookup!)
           git clone https://github.com/ps3dev/PSL1GHT.git /tmp/PSL1GHT
           STABLE_COMMIT=$(git -C /tmp/PSL1GHT rev-list -n 1 --before="2026-05-01" HEAD)
           echo "Using stable PSL1GHT commit: $STABLE_COMMIT"
@@ -41,6 +40,53 @@ jobs:
           sudo -E env "PATH=$PATH" make -C /tmp/PSL1GHT install
 
           cd "$GITHUB_WORKSPACE"
+
+          # Apply surgical C-level PC Remaster upgrades (0 extra VRAM, 0 extra TOC)
+          python3 - << 'PYEOF'
+          def patch_file(path, old, new):
+              with open(path, "r") as f:
+                  s = f.read()
+              if new in s:
+                  print(f"[skip] already patched: {path}")
+                  return
+              assert old in s, f"Pattern not found in {path}: {old}"
+              s = s.replace(old, new, 1)
+              with open(path, "w") as f:
+                  f.write(s)
+              print(f"[ok] patched: {path}")
+
+          # 1. RSX Hardware 4x Anisotropic Filtering on mipmapped TMU 0 world/gun textures
+          patch_file(
+              "code/gl/ps3gl_textures.c",
+              "rsxTextureControl(ctx, i, GCM_TRUE, 0, maxlod, GCM_TEXTURE_MAX_ANISO_1);",
+              "rsxTextureControl(ctx, i, GCM_TRUE, 0, maxlod, (i == 0 && t->num_levels > 1) ? GCM_TEXTURE_MAX_ANISO_4 : GCM_TEXTURE_MAX_ANISO_1);"
+          )
+
+          # 2. True 16:9 Hor+ PC Widescreen (106.26 deg FOV, square crosshair, edge-anchored HUD)
+          patch_file(
+              "code/cgame/cg_main.c",
+              '{ &cg_fixedAspect, "cg_fixedAspect", "0", CVAR_ARCHIVE | CVAR_LATCH },',
+              '{ &cg_fixedAspect, "cg_fixedAspect", "2", CVAR_ARCHIVE | CVAR_LATCH },'
+          )
+          patch_file(
+              "code/ui/ui_main.c",
+              '{ &ui_fixedAspect, "cg_fixedAspect", "0", CVAR_ARCHIVE | CVAR_LATCH },',
+              '{ &ui_fixedAspect, "cg_fixedAspect", "2", CVAR_ARCHIVE | CVAR_LATCH },'
+          )
+
+          # 3. Unlock real PC lens flares & sun beams (stop ps3_main.c from forcing them off)
+          patch_file(
+              "code/sys/ps3_main.c",
+              '"+set r_flares 0 "',
+              '"+set r_flares 1 "'
+          )
+          patch_file(
+              "code/sys/ps3_main.c",
+              '"+set r_drawSun 0 "',
+              '"+set r_drawSun 1 "'
+          )
+          PYEOF
+
           make clean
           make -j$(nproc)
           make verify
@@ -53,7 +99,7 @@ jobs:
           ls -lh EBOOT.BIN iortcw-ps3-*.pkg
       - uses: actions/upload-artifact@v4
         with:
-          name: ioRTCW-PS3-FullPC-PKG
+          name: ioRTCW-PS3-FullPC-v6-PKG
           path: |
             EBOOT.BIN
             iortcw-ps3-*.pkg
@@ -63,7 +109,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Latest ioRTCW-PS3 Build (Full PC + Fullscreen + Audio Fix)
+          name: Latest ioRTCW-PS3 Build (Full PC Remaster v6 - 4x AF + Hor+ 16:9)
           make_latest: true
           files: |
             EBOOT.BIN
