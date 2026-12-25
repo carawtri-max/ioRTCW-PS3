@@ -996,11 +996,11 @@ void IN_Init(void *windowData)
         Key_SetBinding(K_F9,         "loadgame quicksave");
     }
 
-    /* Full Screen (100%) + Full PC Graphics, Shaders & Mouse Preset v2 */
-    if (Cvar_VariableIntegerValue("ps3_pc_preset") < 2) {
+    /* Full Screen (100%) + PS3-Safe Full PC Shaders & Controls Preset v3 */
+    if (Cvar_VariableIntegerValue("ps3_pc_preset") < 3) {
         Cvar_Set("vid_ps3_screenfit", "100");
-        Cvar_Set("r_picmip", "0");
-        Cvar_Set("r_picmip2", "0");
+        Cvar_Set("r_picmip", "1");
+        Cvar_Set("r_picmip2", "1");
         Cvar_Set("r_textureMode", "GL_LINEAR_MIPMAP_LINEAR");
         Cvar_Set("r_detailtextures", "1");
         Cvar_Set("r_dynamiclight", "1");
@@ -1009,7 +1009,7 @@ void IN_Init(void *windowData)
         Cvar_Set("r_lodbias", "0");
         Cvar_Set("r_subdivisions", "4");
         Cvar_Set("r_lodCurveError", "250");
-        Cvar_Set("r_overBrightBits", "1");
+        Cvar_Set("r_overBrightBits", "0");
         Cvar_Set("r_ps3_vprog", "1");
         Cvar_Set("r_smp", "1");
         Cvar_Set("cg_shadows", "1");
@@ -1028,8 +1028,8 @@ void IN_Init(void *windowData)
         Cvar_Set("m_pitch", "0.022");
         Cvar_Set("m_yaw", "0.022");
         Cvar_Get("ps3_pc_preset", "0", CVAR_ARCHIVE);
-        Cvar_Set("ps3_pc_preset", "2");
-        ps3_log("IN_Init: Full Screen (100%) + Full PC Shaders v2 preset applied");
+        Cvar_Set("ps3_pc_preset", "3");
+        ps3_log("IN_Init: Full Screen (100%) + PS3-Safe PC Shaders v3 preset applied");
     }
 
     Cvar_Set("cl_freelook", "1");
