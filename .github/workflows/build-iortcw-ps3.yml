@@ -1,4 +1,4 @@
-name: Build ioRTCW-PS3 PKG (GCC 7.2 + Modern PSL1GHT + KBM v2.1)
+name: Build ioRTCW-PS3 PKG (GCC 7.2 + Pre-Overhaul PSL1GHT + Full PC)
 on: [push, workflow_dispatch]
 permissions:
   contents: write
@@ -7,7 +7,7 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
-      - name: Install GCC 7.2 + Modern PSL1GHT & Build PKG
+      - name: Install GCC 7.2 + Stable PSL1GHT & Build PKG
         run: |
           sudo apt-get update
           sudo apt-get install -y curl make git python2.7 libelf1 libelf-dev zlib1g-dev libssl-dev
@@ -26,9 +26,16 @@ jobs:
           export PATH="$PS3DEV/bin:$PS3DEV/ppu/bin:$PS3DEV/spu/bin:$PATH"
           ppu-gcc --version
 
-          # Build & install latest ps3dev/PSL1GHT with GCC 7.2.0 (matches official 1.1.1 RSX/GCM libs)
-          git clone --depth 1 https://github.com/ps3dev/PSL1GHT.git /tmp/PSL1GHT
-          : > /tmp/PSL1GHT/ppu/crt/lv2-prx-crt.S
+          # Build & install stable pre-June-2026 ps3dev/PSL1GHT with GCC 7.2.0
+          # (June 2026 PSL1GHT overhaul broke ps3gl shader constant lookup!)
+          git clone https://github.com/ps3dev/PSL1GHT.git /tmp/PSL1GHT
+          STABLE_COMMIT=$(git -C /tmp/PSL1GHT rev-list -n 1 --before="2026-05-01" HEAD)
+          echo "Using stable PSL1GHT commit: $STABLE_COMMIT"
+          git -C /tmp/PSL1GHT checkout "$STABLE_COMMIT"
+          git -C /tmp/PSL1GHT log -1 --oneline
+          if [ -f /tmp/PSL1GHT/ppu/crt/lv2-prx-crt.S ]; then
+            : > /tmp/PSL1GHT/ppu/crt/lv2-prx-crt.S
+          fi
           sudo -E env "PATH=$PATH" make -C /tmp/PSL1GHT install-ctrl
           make -C /tmp/PSL1GHT -j$(nproc)
           sudo -E env "PATH=$PATH" make -C /tmp/PSL1GHT install
@@ -46,7 +53,7 @@ jobs:
           ls -lh EBOOT.BIN iortcw-ps3-*.pkg
       - uses: actions/upload-artifact@v4
         with:
-          name: ioRTCW-PS3-KBM-v2.1-PKG
+          name: ioRTCW-PS3-FullPC-PKG
           path: |
             EBOOT.BIN
             iortcw-ps3-*.pkg
@@ -56,7 +63,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Latest ioRTCW-PS3 Build (KBM v2.1 + Arrow Keys)
+          name: Latest ioRTCW-PS3 Build (Full PC + Fullscreen + Audio Fix)
           make_latest: true
           files: |
             EBOOT.BIN
